@@ -592,6 +592,9 @@
     <string name="libraryVerifyStart">サーバー上のファイルを確認しています...</string>
     <string name="libraryVerifyDone">%1$d巻を確認し、実在しない%2$d巻を削除しました</string>
     <string name="libraryVerifyError">確認できませんでした(サーバーに接続できない可能性があります)。何も削除していません.</string>
+    <string name="libraryMenuDeleteSmb">SMBから削除</string>
+    <string name="libraryDeleteSmbMsg">サーバー上のファイルを削除します。元に戻せません。\n\n%1$s</string>
+    <string name="libraryDeleteSmbDone">%1$s を削除しました</string>
     <string name="libraryFilterTitle">書庫管理を検索</string>
     <string name="libraryFilterHint">タイトルの一部を入力してください</string>
     <string name="maxthread00">自動</string>

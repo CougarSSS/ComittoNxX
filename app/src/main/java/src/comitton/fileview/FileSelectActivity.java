@@ -7469,6 +7469,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 			itemList.add(res.getString(R.string.ope00)); // 未読にする
 			itemList.add(res.getString(R.string.ope01)); // 既読にする
 			itemList.add(res.getString(R.string.ope10)); // 先頭ページを開く
+			itemList.add(res.getString(R.string.libraryMenuDeleteSmb)); // SMBから削除
 		}
 		final String[] items = itemList.toArray(new String[0]);
 		mListDialog = new ListDialog(this, R.style.MyDialog, target.title, items, -1, new ListSelectListener() {
@@ -7487,6 +7488,9 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 							markOpenFromTop(first.fileName);
 						}
 						openLibraryVolume(volume);
+						break;
+					case 4:
+						confirmDeleteLibraryVolume(volume);
 						break;
 					default:
 						verifyLibraryWork(target);
@@ -7551,6 +7555,90 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 					resolved.dirPath, resolved.fileName, pushPage, pushMaxpage, -1, -1f);
 		}
 		refreshLibraryList();
+	}
+
+	// 書庫管理タブの巻1つを、SMB上のファイルごと削除する(確認ダイアログを出す)
+	private void confirmDeleteLibraryVolume(final LibraryEntry volume) {
+		if (volume == null) {
+			return;
+		}
+		final LibraryResolvedFile resolved = resolveLibraryFileLocation(volume);
+		if (resolved == null || resolved.server == DEF.INDEX_LOCAL
+				|| resolved.fileName == null || resolved.fileName.isEmpty() || resolved.fileName.endsWith("/")) {
+			Toast.makeText(mActivity, getResources().getString(R.string.everythingSearchNoServer), Toast.LENGTH_LONG).show();
+			return;
+		}
+		AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.MyDialog);
+		builder.setTitle(R.string.libraryMenuDeleteSmb);
+		builder.setMessage(String.format(getResources().getString(R.string.libraryDeleteSmbMsg), resolved.dirPath + resolved.fileName));
+		builder.setPositiveButton(R.string.btnOK, new DialogInterface.OnClickListener() {
+			public void onClick(DialogInterface dialog, int whichButton) {
+				deleteLibraryVolumeFromSmb(volume, resolved);
+			}
+		});
+		builder.setNegativeButton(R.string.btnCancel, null);
+		builder.create().show();
+	}
+
+	// SMB上のファイルを削除し、成功したら書庫管理のキャッシュ・既読情報・サムネイルも消して、
+	// サーバーに再スキャンを依頼する(サーバーのカタログに残ると「端末側を更新」で戻ってくるため)
+	private void deleteLibraryVolumeFromSmb(final LibraryEntry volume, final LibraryResolvedFile resolved) {
+		final int logLevel = Logcat.LOG_LEVEL_WARN;
+		ServerSelect servers = new ServerSelect(mSharedPreferences, this);
+		final String user = servers.getUser(resolved.server);
+		final String pass = servers.getPass(resolved.server);
+		final String host = servers.getHost(resolved.server);
+		final String fileUri = DEF.relativePath(mActivity, servers.getURI(resolved.server), resolved.dirPath, resolved.fileName);
+		final Handler mainHandler = new Handler(Looper.getMainLooper());
+		Logcat.w(logLevel, "書庫管理: SMBから削除します. " + volume.getFullPath());
+
+		new Thread(new Runnable() {
+			@Override
+			public void run() {
+				boolean ok = false;
+				String error = null;
+				try {
+					ok = FileAccess.delete(mActivity, fileUri, user, pass);
+				}
+				catch (Exception e) {
+					Logcat.e(logLevel, "書庫管理: SMBからの削除に失敗", e);
+					error = e.getLocalizedMessage();
+				}
+				final boolean deleted = ok;
+				final String errMsg = error;
+				mainHandler.post(new Runnable() {
+					@Override
+					public void run() {
+						Resources r = getResources();
+						if (!deleted) {
+							String msg = r.getString(R.string.delErrorMsg) + "\n" + resolved.dirPath + resolved.fileName;
+							if (errMsg != null) {
+								msg += "\n" + errMsg;
+							}
+							Toast.makeText(mActivity, msg, Toast.LENGTH_LONG).show();
+							return;
+						}
+						Logcat.w(logLevel, "書庫管理: SMBから削除しました. " + volume.getFullPath());
+						ArrayList<LibraryEntry> targets = new ArrayList<LibraryEntry>();
+						targets.add(volume);
+						LibraryCache.removeEntries(targets);
+
+						String key = DEF.createUrl(fileUri, user, pass);
+						Editor ed = mSharedPreferences.edit();
+						ed.remove(key);
+						ed.remove(key + "#date");
+						ed.remove(key + "#maxpage");
+						ed.apply();
+						ThumbnailLoader.deleteThumbnailCache(fileUri, mThumbSizeW, mThumbSizeH);
+
+						LibrarySyncClient.requestRescan(mSharedPreferences);
+						Toast.makeText(mActivity, String.format(r.getString(R.string.libraryDeleteSmbDone), resolved.fileName), Toast.LENGTH_LONG).show();
+						mLibraryVirtualFileList = null;
+						refreshLibraryList();
+					}
+				});
+			}
+		}).start();
 	}
 
 	// 作品の各巻が実際にSMB上に存在するか確認し、存在しない巻をキャッシュから削除する。
