@@ -1075,6 +1075,7 @@ public class DEF {
 
 	public static final String KEY_SETARCHIVEPASSWORD = "SetArchivePassword";
 	public static final String KEY_SAVEARCHIVEPASSWORD = "SaveArchivePassword";
+	public static final String KEY_ARCHIVEPASSWORDICON = "ArchivePasswordIcon";
 
 	// プロファイル設定
 	public static final String KEY_PROFILE_WORD_01 = "Profile1";

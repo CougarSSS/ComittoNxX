@@ -113,6 +113,7 @@ import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -135,6 +136,8 @@ import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import src.comitton.common.ThumbnailLoader;
 
@@ -756,6 +759,7 @@ public class ImageActivity extends AppCompatActivity implements  GestureDetector
 	private CustomNoneProgressDialog mNoneProgressDialog;
 	private boolean mCornerTouchLimitEnable;
 	private int mCornerTouchHLimit;
+	private static int animationGeneration = 0;
 
 	private static OrientationEventListener orientationEventListener = null;
 	private static int deviceOrientation = -1;
@@ -10131,67 +10135,145 @@ public class ImageActivity extends AppCompatActivity implements  GestureDetector
 
 	// アニメーションを表示
 	public static void PutAnimation(File file) {
-
-		new Handler(Looper.getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				// メインスレッドで実行
-				// アニメーションのビューを得る
-				myImageView = new ImageView(mActivity);
-
-				FrameLayout.LayoutParams gifParams = new FrameLayout.LayoutParams(
-					ViewGroup.LayoutParams.MATCH_PARENT,
-					ViewGroup.LayoutParams.MATCH_PARENT
-				);
-				myImageView.setLayoutParams(gifParams);
-				// アニメーションのビューを親レイアウトに加える
-				layout.addView(myImageView);
-
-				try {
-					// デコーダーへファイルを送る
-					ImageDecoder.Source source = ImageDecoder.createSource(file);
-					// デコード結果を得る
-					Drawable drawable = ImageDecoder.decodeDrawable(source);
-
-					if (drawable instanceof AnimatedImageDrawable) {
-						// アニメーションが有効だった場合
-						animatedGifDrawable = (AnimatedImageDrawable) drawable;
-						myImageView.setImageDrawable(drawable);
-						// アニメーションを実行
-						animatedGifDrawable.start(); 
+		isCanceled = false;
+		final int currentGeneration = ++animationGeneration;
+		// 古いImageViewの削除処理
+		Runnable clearCurrentView = () -> {
+			try {
+				if (animatedGifDrawable != null) {
+					if (animatedGifDrawable.isRunning()) {
+						animatedGifDrawable.stop();
 					}
-					else {
-						myImageView.setImageDrawable(drawable);
-					}
+					animatedGifDrawable = null;
 				}
-				catch (Exception e) {
+				if (myImageView != null) {
+					if (myImageView.getDrawable() instanceof AnimatedImageDrawable) {
+						((AnimatedImageDrawable) myImageView.getDrawable()).stop();
+					}
+					if (myImageView.getParent() instanceof ViewGroup) {
+						((ViewGroup) myImageView.getParent()).removeView(myImageView);
+					}
+					myImageView = null;
 				}
 			}
+			catch (Exception e) {
+				e.printStackTrace();
+			}
+		};
+		if (Looper.myLooper() == Looper.getMainLooper()) {
+			clearCurrentView.run();
+		}
+		else {
+			new Handler(Looper.getMainLooper()).post(clearCurrentView);
+		}
+		// 重いデコード処理をバックグラウンドスレッドで実行
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		executor.execute(() -> {
+			try {
+				if (isCanceled || currentGeneration != animationGeneration) return;
+				// デコーダーへファイルを送る
+				ImageDecoder.Source source = ImageDecoder.createSource(file);
+				// デコード結果を得る
+				Drawable drawable = ImageDecoder.decodeDrawable(source);
+				if (isCanceled || currentGeneration != animationGeneration) return;
+				// 処理が終わったら、メインスレッドでViewの生成・追加を行い、その直後にフローティングアイコンを再表示させる
+				new Handler(Looper.getMainLooper()).post(() -> {
+					try {
+						if (isCanceled || currentGeneration != animationGeneration) return;
+						if (mActivity == null || layout == null) return;
+
+						ImageView targetView = new ImageView(mActivity);
+						myImageView = targetView;
+
+						FrameLayout.LayoutParams gifParams = new FrameLayout.LayoutParams(
+							ViewGroup.LayoutParams.MATCH_PARENT,
+							ViewGroup.LayoutParams.MATCH_PARENT
+						);
+						targetView.setLayoutParams(gifParams);
+						// アニメーションのビューを親レイアウトに加える
+						layout.addView(targetView);
+
+						if (drawable instanceof AnimatedImageDrawable) {
+							// アニメーションが有効だった場合
+							AnimatedImageDrawable animDrawable = (AnimatedImageDrawable) drawable;
+							// クラスフィールドに代入
+							animatedGifDrawable = animDrawable;
+							targetView.setImageDrawable(animDrawable);
+							// レイアウト・描画キューが落ち着いたあとにアニメーションを開始する
+							targetView.post(() -> {
+								try {
+									if (isCanceled || currentGeneration != animationGeneration) {
+										animDrawable.stop();
+										if (targetView.getParent() instanceof ViewGroup) {
+											((ViewGroup) targetView.getParent()).removeView(targetView);
+										}
+										return;
+									}
+									if (mActivity == null || layout == null) return;
+									if (myImageView != targetView) return;
+									if (targetView.getDrawable() != animDrawable) return;
+									if (!animDrawable.isRunning()) {
+										animDrawable.start();
+									}
+								}
+								catch (Exception e) {
+									e.printStackTrace();
+								}
+							});
+						}
+						else {
+							animatedGifDrawable = null;
+							targetView.setImageDrawable(drawable);
+						}
+						// フローティングアイコンを再表示させる
+						if (mHandler != null) {
+							Message message = new Message();
+							message.what = DEF.HMSG_EVENT_FLOATINGICON_RESET;
+							mHandler.sendMessage(message);
+						}
+					}
+					catch (Exception e) {
+						e.printStackTrace();
+					}
+				});
+			}
+			catch (Exception e) {
+				e.printStackTrace();
+			}
+			finally {
+				executor.shutdown();
+			}
 		});
-		// フローティングアイコンを再表示させる
-		Message message = new Message();
-		message.what = DEF.HMSG_EVENT_FLOATINGICON_RESET;
-		mHandler.sendMessage(message);
 	}
 
-	public void stopGifAnimation() {
+	public static void stopGifAnimation() {
 		isCanceled = true;
-		new Handler(Looper.getMainLooper()).post(new Runnable() {
-			@Override
-			public void run() {
-				// メインスレッドで実行
+		animationGeneration++;
+
+		new Handler(Looper.getMainLooper()).post(() -> {
+			try {
 				if (animatedGifDrawable != null) {
 					if (animatedGifDrawable.isRunning()) {
 						// アニメーションの実行を中断
 						animatedGifDrawable.stop();
 					}
-					if (layout != null && myImageView != null) {
-						 // 親レイアウトからビューを削除
-						layout.removeView(myImageView);
-						// 参照もクリアする
-						myImageView = null;
-					}
+					animatedGifDrawable = null;
 				}
+				if (myImageView != null) {
+					if (myImageView.getDrawable() instanceof AnimatedImageDrawable) {
+						((AnimatedImageDrawable) myImageView.getDrawable()).stop();
+					}
+					ViewParent parent = myImageView.getParent();
+					if (parent instanceof ViewGroup) {
+						 // 親レイアウトからビューを削除
+						((ViewGroup) parent).removeView(myImageView);
+					}
+					// 参照もクリアする
+					myImageView = null;
+				}
+			}
+			catch (Exception e) {
+				e.printStackTrace();
 			}
 		});
 	}

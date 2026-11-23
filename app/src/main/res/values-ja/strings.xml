@@ -339,6 +339,7 @@
     <string name="ope11">テキストビュワーで表示</string>
     <string name="ope12">ファイルリストのキャッシュ削除</string>
     <string name="ope13">ファイルリストを再生成して開く</string>
+    <string name="ope14">圧縮ファイルのパスワードの消去</string>
     <string name="lmTitle">表示モード</string>
     <string name="listmode00">リスト表示 (サムネイルON)</string>
     <string name="listmode01">リスト表示 (サムネイルOFF)</string>
@@ -1258,5 +1259,6 @@
     <string name="inputpasswordnext">パスワードが正しくありません。\nもう一度入力してください。</string>
     <string name="inputpasswordfirst">暗号化されているためパスワードが必要です。</string>
     <string name="inputpasswordabort">パスワードの入力ミスが続いたため、処理を中止しました。</string>
+    <string name="passwordclear">圧縮ファイルのパスワードを消去しました</string>
 
 </resources>

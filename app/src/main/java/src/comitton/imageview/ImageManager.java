@@ -8561,14 +8561,14 @@ public class ImageManager extends InputStream implements Runnable {
 		prefs.edit().putString(key, password).apply();
 	}
 	// パスワードを読み込み
-	private String loadPasswordFromPreferences(String archivePath) {
+	public String loadPasswordFromPreferences(String archivePath) {
 		if (mActivity == null) return "";
 		String key = getValidKey(archivePath);
 		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(mActivity);
 		return prefs.getString(key, "");
 	}
 	// パスワードを削除
-	private void clearPasswordFromPreferences(String archivePath) {
+	public void clearPasswordFromPreferences(String archivePath) {
 		if (mActivity == null) return;
 		String key = getValidKey(archivePath);
 		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(mActivity);

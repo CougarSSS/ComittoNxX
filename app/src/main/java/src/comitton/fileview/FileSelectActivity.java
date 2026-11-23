@@ -231,6 +231,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 	private static final int OPERATE_DELFILELISTCACHE = 10;
 	private static final int OPERATE_REGENERATEFILECACHE = 11;
 	private static final int OPERATE_NOHISTORY = 12;
+	private static final int OPERATE_ARCHIVEPASSWORDCLEAR = 13;
 	private static final int OPERATE_SETTHUMBASDIR = 100;
 	private static final int OPERATE_SETTHUMBCROPPED = 101;
 
@@ -527,6 +528,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 	private static boolean mSearchSettingIcon;
 	private Runnable mShowDialogRunnable;
 	private boolean mIsViewerLaunched = false;
+	private boolean mmEncryption = false;
 
 	public static final int FILESORT_NONE = 0;
 	public static final int FILESORT_NAME_UP = 1;
@@ -3374,6 +3376,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 		mWebServerStart = SetWebServerActivity.getWebServerStart(mSharedPreferences);
 		mWebServerIcon = SetWebServerActivity.getWebServerIcon(mSharedPreferences);
 		mSearchSettingIcon = SetFileListActivity.getSearchSettingIcon(mSharedPreferences);
+		mmEncryption = SetFileListActivity.getArchivePasswordIcon(mSharedPreferences);
 
 		if (!mListRotaChg) {
 			// 手動で切り替えていない
@@ -4151,6 +4154,8 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 									ed.remove(file + "META-INF/container.xml");
 									ed.remove(file + "#newepub");
 									ed.remove(file + "#aozora");
+									ed.remove(file + "#encryption");
+									ed.remove(file + "_password");
 									ed.apply();
 									ThumbnailLoader.deleteThumbnailCache(uri, mThumbSizeW, mThumbSizeH);
 								}
@@ -4386,33 +4391,51 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 									String to = DEF.createUrl(toUri, user, pass);
 
 									Editor ed = mSharedPreferences.edit();
-									int nowdate = mSharedPreferences.getInt(from + "#date", 0);
-									if (nowdate != 0) {
-										ed.putInt(to + "#date", nowdate);
+									try {
+										// エラーで落ちる可能性があるためtry～catchで囲む
+										int nowdate = mSharedPreferences.getInt(from + "#date", 0);
+										if (nowdate != 0) {
+											ed.putInt(to + "#date", nowdate);
+										}
+										int maxpage = mSharedPreferences.getInt(from + "#maxpage", DEF.PAGENUMBER_NONE);
+										if (maxpage != DEF.PAGENUMBER_NONE) {
+											ed.putInt(to + "#maxpage", maxpage);
+										}
+										int state = mSharedPreferences.getInt(from, DEF.PAGENUMBER_UNREAD);
+										if (state != DEF.PAGENUMBER_UNREAD) {
+											ed.putInt(to, state);
+										}
+										int maxpage_epub = mSharedPreferences.getInt(from + "META-INF/container.xml" + "#maxpage", DEF.PAGENUMBER_NONE);
+										if (maxpage_epub != DEF.PAGENUMBER_NONE) {
+											ed.putInt(to + "META-INF/container.xml" + "#maxpage", maxpage_epub);
+										}
+										int state_epub = mSharedPreferences.getInt(from + "META-INF/container.xml", DEF.PAGENUMBER_UNREAD);
+										if (state_epub != DEF.PAGENUMBER_UNREAD) {
+											ed.putInt(to + "META-INF/container.xml", state_epub);
+										}
 									}
-									int maxpage = mSharedPreferences.getInt(from + "#maxpage", DEF.PAGENUMBER_NONE);
-									if (maxpage != DEF.PAGENUMBER_NONE) {
-										ed.putInt(to + "#maxpage", maxpage);
+									catch (Exception e) {
 									}
-									int state = mSharedPreferences.getInt(from, DEF.PAGENUMBER_UNREAD);
-									if (state != DEF.PAGENUMBER_UNREAD) {
-										ed.putInt(to, state);
+									try {
+										// エラーで落ちる可能性があるためtry～catchで囲む
+										String result = mSharedPreferences.getString(from + "#newepub", null);
+										if (result != null) {
+											ed.putString(to + "#newepub", result);
+										}
+										result = mSharedPreferences.getString(from + "#aozora", null);
+										if (result != null) {
+											ed.putString(to + "#aozora", result);
+										}
+										result = mSharedPreferences.getString(from + "#encryption", null);
+										if (result != null) {
+											ed.putString(to + "#encryption", result);
+										}
+										result = mSharedPreferences.getString(from + "_password", null);
+										if (result != null) {
+											ed.putString(to + "_password", result);
+										}
 									}
-									int maxpage_epub = mSharedPreferences.getInt(from + "META-INF/container.xml" + "#maxpage", DEF.PAGENUMBER_NONE);
-									if (maxpage_epub != DEF.PAGENUMBER_NONE) {
-										ed.putInt(to + "META-INF/container.xml" + "#maxpage", maxpage_epub);
-									}
-									int state_epub = mSharedPreferences.getInt(from + "META-INF/container.xml", DEF.PAGENUMBER_UNREAD);
-									if (state_epub != DEF.PAGENUMBER_UNREAD) {
-										ed.putInt(to + "META-INF/container.xml", state_epub);
-									}
-									String result = mSharedPreferences.getString(from + "#newepub", null);
-									if (result != null) {
-										ed.putString(to + "#newepub", result);
-									}
-									result = mSharedPreferences.getString(from + "#aozora", null);
-									if (result != null) {
-										ed.putString(to + "#aozora", result);
+									catch (Exception e) {
 									}
 									ed.remove(from + "#date");
 									ed.remove(from + "#maxpage");
@@ -4421,6 +4444,8 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 									ed.remove(from + "META-INF/container.xml");
 									ed.remove(from + "#newepub");
 									ed.remove(from + "#aozora");
+									ed.remove(from + "#encryption");
+									ed.remove(from + "_password");
 									ed.apply();
 									ThumbnailLoader.renameThumbnailCache(fromUri, toUri, mThumbSizeW, mThumbSizeH);
 								}
@@ -5729,6 +5754,8 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 		String ope10 = res.getString(R.string.ope10); // 先頭から読む
 		String ope12 = res.getString(R.string.ope12); // ファイルキャッシュ削除
 		String ope13 = res.getString(R.string.ope13); // ファイルリストを再生成して開く
+		String ope14 = res.getString(R.string.ope14); // 圧縮ファイルのパスワードの消去
+		String mUriFilePath;
 
 		boolean delmenu = false;
 		boolean renmenu = false;
@@ -5745,7 +5772,8 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 
 		int i = 0;
 		if (mFileData.getType() == FileData.FILETYPE_IMG) {
-			if (mServer.getSelect() == DEF.INDEX_LOCAL) {
+            mUriFilePath = "";
+            if (mServer.getSelect() == DEF.INDEX_LOCAL) {
 				items = new String[2 + (delmenu ? 1 : 0) + (renmenu ? 1 : 0)];
 			}
 			else {
@@ -5839,6 +5867,17 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 				// 先頭ページを範囲選択してサムネイルに設定
 				itemnum++;
 			}
+			boolean clearmenu = false;
+			if (mmEncryption) {
+				mImageMgr = new ImageManager(mActivity, DEF.relativePath(mActivity, mURI, mPath), mFileData.getName(), mServer.getUser(), mServer.getPass(), 0, mHandler, mHidden, 0, 1);
+				if (mImageMgr.loadPasswordFromPreferences(DEF.relativePath(mActivity, mURI, mPath, mFileData.getName())) != "") {
+					itemnum++;
+					clearmenu = true;
+				}
+			}
+			else {
+                mUriFilePath = "";
+            }
 
 			// ここから設定
 			items = new String[itemnum];
@@ -5958,6 +5997,12 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 				// ファイルリストを再生成して開く
 				items[i] = ope13;
 				mOperate[i] = OPERATE_REGENERATEFILECACHE;
+				i++;
+			}
+			if (mFileData.getType() == FileData.FILETYPE_ARC && clearmenu) {
+				// 圧縮ファイルのパスワードの消去
+				items[i] = ope14;
+				mOperate[i] = OPERATE_ARCHIVEPASSWORDCLEAR;
 				i++;
 			}
 		}
@@ -6091,6 +6136,11 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 						releaseThumbnail();
 						// ファイルオープン
 						openFile(mFileData, "");
+						break;
+					case OPERATE_ARCHIVEPASSWORDCLEAR:
+						// 圧縮ファイルのパスワードの消去
+						mImageMgr.clearPasswordFromPreferences(DEF.relativePath(mActivity, mURI, mPath, mFileData.getName()));
+						Toast.makeText(mActivity, getResources().getString(R.string.passwordclear), Toast.LENGTH_SHORT).show();
 						break;
 
 				}
@@ -11431,6 +11481,10 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 			ed.remove(DEF.createUrl(mUriFilePath, user, pass) + "#aozora");
 			ed.apply();
 		}
+		// 圧縮ファイルのパスワード付きの情報を削除(#encryptionを削除する手段がないので一先ずここで削除する)
+		Editor ed = mSharedPreferences.edit();
+		ed.remove(DEF.createUrl(mUriFilePath, user, pass) + "#encryption");
+		ed.apply();
 	}
 
 	private static boolean mRecordSwitch = false;
