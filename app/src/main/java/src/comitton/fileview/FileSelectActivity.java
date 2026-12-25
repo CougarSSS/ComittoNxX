@@ -372,6 +372,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 	private boolean mEpubWebView;
 	private boolean mKeepSortShuffle;
 	private boolean mKeepFilelistCursor;
+	private boolean mUpdateReadingRate;
 
 	private int mImageDispMode;
 	private int mTextDispMode;
@@ -2716,6 +2717,13 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 									mCustomUrlSchemeOn = false;
 									moveFileSelect(mURI, path, true);
 								}
+								if (mUpdateReadingRate) {
+									// ファイル一覧の座標を取得
+									mListScreenView.mFileListArea.getTopRowPos();
+									// ファイル一覧を更新
+									moveFileSelect(mURI, path, file, true);
+									// この後のファイルリスト読み込み後のリスト設定でファイル一覧の座標を復元
+								}
 							}
 						}
 					}
@@ -2998,9 +3006,10 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 
 	// 指定ファイルが「先頭ページで開く」指定されていれば true を返し、指定を解除する。
 	// 画像ビューア以外が開かれた場合に指定が残って後の別の操作に効かないよう、10秒で失効させる。
-	public static boolean consumeOpenFromTop(String fileName) {
-		boolean match = sOpenFromTopFile != null && sOpenFromTopFile.equals(fileName)
-				&& System.currentTimeMillis() - sOpenFromTopTime < 10000;
+	public static boolean consumeOpenFromTop(String fileName, boolean type) {
+		// ディレクトリのみの場合は比較しない
+		boolean match = (!type) ? sOpenFromTopFile != null && sOpenFromTopFile.equals(fileName)
+				&& System.currentTimeMillis() - sOpenFromTopTime < 10000 : sOpenFromTopFile != null && System.currentTimeMillis() - sOpenFromTopTime < 10000;
 		sOpenFromTopFile = null;
 		return match;
 	}
@@ -3189,6 +3198,32 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 							releaseManager();
 						}
 					}
+					// ディレクトリも対象にする
+					if (nextfile.getType() == FileData.FILETYPE_DIR) {
+						int maxpage = mSharedPreferences.getInt(DEF.createUrl(DEF.relativePath(mActivity, mURI, mPath, nextfile.getName()), user, pass) + "#maxpage", DEF.PAGENUMBER_NONE);
+						if	(maxpage > 0) {
+							//	未読で無かった場合
+							ed = mSharedPreferences.edit();
+							ed.putInt(DEF.createUrl(DEF.relativePath(mActivity, mURI, mPath, nextfile.getName()), user, pass) + "#maxpage", maxpage);
+							ed.putInt(DEF.createUrl(DEF.relativePath(mActivity, mURI, mPath, nextfile.getName()), user, pass), maxpage);
+							ed.apply();
+						}
+						else {
+							int openmode = 0;
+							// ファイルリストの読み込み
+							openmode = ImageManager.OPENMODE_VIEW;
+							mImageMgr = new ImageManager(this.mActivity, DEF.relativePath(mActivity, mURI, mPath), nextfile.getName(), user, pass, 0, mHandler, mHidden, openmode, 1);
+							mImageMgr.LoadImageList(0, 0, 0, 0, 0);
+							if (mImageMgr.length() > 0) {
+								ed = mSharedPreferences.edit();
+								//	最大ページ数を設定する
+								ed.putInt(DEF.createUrl(DEF.relativePath(mActivity, mURI, mPath, nextfile.getName()), user, pass) + "#maxpage", mImageMgr.length());
+								ed.putInt(DEF.createUrl(DEF.relativePath(mActivity, mURI, mPath, nextfile.getName()), user, pass), mImageMgr.length() + mImageMgr.length() * 100000);
+								ed.apply();
+							}
+							releaseManager();
+						}
+					}
 					updateListView();
 					break;
 
@@ -3302,6 +3337,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 		mShowRenMenu = SetFileListActivity.getFileRenMenu(mSharedPreferences);
 		mKeepSortShuffle = SetFileListActivity.getKeepSortShuffle(mSharedPreferences);
 		mKeepFilelistCursor = SetFileListActivity.getKeepFilelistCursor(mSharedPreferences);
+		mUpdateReadingRate = SetFileListActivity.getUpdateReadingRate(mSharedPreferences);
 
 		mHidden = SetCommonActivity.getHiddenFile(mSharedPreferences);
 
@@ -4501,14 +4537,20 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 				Logcat.d(logLevel, "DEF.MESSAGE_RESUME: uri=" + uri + ", lastView=" + lastView + ", path=" + path + ", lastFile=" + lastFile + ", lastText=" + lastText + ", lastImage=" + lastImage);
 
 				Resources res = getResources();
-				String msg = res.getString(R.string.rsMsg) + "\n\n" + uri + path + lastFile;
+				String msg = res.getString(R.string.rsMsg) + "\n\n" + uri + path;
 				if (lastView == DEF.LASTOPEN_TEXT && !lastText.isEmpty()) {
 					if (!lastText.equals("META-INF/container.xml")) {
 						msg += "\n" + lastText;
 					}
+					else {
+						msg += "\n" + lastFile;
+					}
 				}
-				if (lastView == DEF.LASTOPEN_IMAGE && !lastImage.isEmpty()) {
+				else if (lastView == DEF.LASTOPEN_IMAGE && !lastImage.isEmpty()) {
 					msg += "\n" + lastImage;
+				}
+				else {
+					msg += "\n" + lastFile;
 				}
 				if (mTabMode && (!mURI.equals(uri) || !mPath.equals(path) || svrindex != mServer.getSelect())) {
 					msg += "\n\n" + res.getString(R.string.tabMsg);
@@ -5011,7 +5053,15 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 
 		// リストの内容設定
 		if (mFileList.getFileList() != null) {
-			mListScreenView.setFileList(mFileList.getFileList(), false);
+			if (mKeepFilelistCursor) {
+				// ファイル一覧の座標を復元
+				mListScreenView.mFileListArea.resumeTopRowPos();
+				// 再表示させる
+				mListScreenView.setFileList(mFileList.getFileList(), true);
+			}
+			else {
+				mListScreenView.setFileList(mFileList.getFileList(), false);
+			}
 		}
 
 		// カーソル位置設定
@@ -5028,7 +5078,7 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 				}
 			}
 		}
-		else if (mLoadListTopIndex != -1) {
+		else if (mLoadListTopIndex != -1 && !mKeepFilelistCursor) {
 			// 指定のインデックスを選択
 			mListScreenView.mFileListArea.setTopIndex(mLoadListTopIndex, (int) (20 * mDensity));
 		}
@@ -10242,17 +10292,40 @@ public class FileSelectActivity extends AppCompatActivity implements OnTouchList
 		else if (SetImageText.getSoftChgPage(mSharedPreferences)) {
 			// ページ移動時にリスト表示に従う場合
 			ArrayList<FileData> mfiles = mFileList.getFileList();
-			for (int i = 0; i < mfiles.size(); i++) {
-				int type = mfiles.get(i).getType();
-				switch (type) {
-					case FileData.FILETYPE_DIR: // ディレクトリ
-					case FileData.FILETYPE_TXT: // テキスト
-					case FileData.FILETYPE_ARC: // ZIP
-					case FileData.FILETYPE_EPUB: // Epub
-					case FileData.FILETYPE_PDF: // PDF
-					case FileData.FILETYPE_IMG: // イメージ
-						sortfiles.add(mfiles.get(i));
-						break;
+			// ArrayListの中身が参照できない可能性があるためtry～catchで囲む
+			try {
+				for (int i = 0; i < mfiles.size(); i++) {
+					int type = mfiles.get(i).getType();
+					switch (type) {
+						case FileData.FILETYPE_DIR: // ディレクトリ
+						case FileData.FILETYPE_TXT: // テキスト
+						case FileData.FILETYPE_ARC: // ZIP
+						case FileData.FILETYPE_EPUB: // Epub
+						case FileData.FILETYPE_PDF: // PDF
+						case FileData.FILETYPE_IMG: // イメージ
+							sortfiles.add(mfiles.get(i));
+							break;
+					}
+				}
+			}
+			catch (Exception e) {
+				Logcat.e(logLevel, "", e);
+				// ArrayListの中身が参照できない場合は通常のソートにする
+				for (FileData fd : files) {
+					int type = fd.getType();
+					switch (type) {
+						case FileData.FILETYPE_DIR: // ディレクトリ
+						case FileData.FILETYPE_TXT: // テキスト
+						case FileData.FILETYPE_ARC: // ZIP
+						case FileData.FILETYPE_EPUB: // Epub
+						case FileData.FILETYPE_PDF: // PDF
+						case FileData.FILETYPE_IMG: // イメージ
+							sortfiles.add(fd);
+							break;
+					}
+				}
+				if (!mSkipSortFilelist) {
+					Collections.sort(sortfiles, new FilenameComparator());
 				}
 			}
 		}

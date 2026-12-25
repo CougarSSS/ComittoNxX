@@ -753,6 +753,7 @@
     <string name="ToolbarPinchScaleDown">Zoom Out</string>
     <string name="ToolbarExitViewer">Exit viewer</string>
     <string name="ToolbarReload">Reload image</string>
+    <string name="DownloadImage">Save image</string>
     <string name="Toolbarpicsize00">Original Size</string>
     <string name="Toolbarpicsize01">Original x1</string>
     <string name="Toolbarpicsize02">Original x2</string>
@@ -1028,6 +1029,7 @@
     <string name="enablebargrip">Enable the grip(drag handle).</string>
     <string name="enablewrap">Enable automatic line wrapping at the screen edge</string>
     <string name="wrapdirectionfloatingicon">Wrapping direction at the screen edge</string>
+    <string name="toolchip">Enable tooltip display</string>
 
     <string name="floatingicondir00">Vertical direction</string>
     <string name="floatingicondir01">Horizontal direction</string>
@@ -1247,6 +1249,12 @@
     <string name="inputpasswordfirst">A password is required because it is encrypted.</string>
     <string name="inputpasswordabort">The process was terminated due to repeated incorrect password entries.</string>
     <string name="passwordclear">The password for the compressed file has been removed.</string>
+    <string name="fileerror">An error has occurred</string>
+    <string name="SaveImageSuccess">The image file has been saved.</string>
+    <string name="SaveImageError">Image file saving failed.</string>
+
+    <string name="imagedownloadformat00">JPEG</string>
+    <string name="imagedownloadformat01">PNG</string>
 
     <!-- Preference Titles -->
     <string name="messages_header">Messages</string>
