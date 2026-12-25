@@ -1778,6 +1778,10 @@ public class ImageActivity extends AppCompatActivity implements  GestureDetector
 							// Volキーを使用しない
 							break;
 						}
+						// 少し長めに押すとキーリピートで2ページ以上進むので、1回の押下は1ページだけにする
+						if (event.getRepeatCount() != 0) {
+							return true;
+						}
 						int move = mVolKeyMode == DEF.VOLKEY_DOWNTONEXT ? 1 : -1;
 						if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP) {
 							move *= -1;
